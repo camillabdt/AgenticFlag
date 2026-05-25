@@ -1,0 +1,7 @@
+model_name,logical_inconsistencies
+llama-3.1-8b-instant,28
+gpt-oss-20b,15
+qwen3-32b,15
+gpt-oss-safeguard-20b,15
+gpt-oss-120b,7
+llama-4-scout-17b-16e,6

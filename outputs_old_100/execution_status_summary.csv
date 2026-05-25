@@ -1,0 +1,12 @@
+model_name,status,count
+compound,ok,100
+compound-mini,ok,100
+gpt-oss-120b,ok,100
+gpt-oss-20b,ok,100
+gpt-oss-safeguard-20b,ok,100
+llama-3.1-8b-instant,error,11
+llama-3.1-8b-instant,ok,89
+llama-3.3-70b-versatile,ok,100
+llama-4-scout-17b-16e,ok,100
+qwen3-32b,error,2
+qwen3-32b,ok,98

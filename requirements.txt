@@ -1,0 +1,7 @@
+agno
+groq
+datasets
+pandas
+python-dotenv
+tqdm
+scikit-learn

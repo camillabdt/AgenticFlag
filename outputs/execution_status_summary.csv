@@ -1,0 +1,15 @@
+model_name,status,count
+gpt-oss-120b,invalid_schema,50
+gpt-oss-120b,ok,250
+gpt-oss-20b,invalid_schema,73
+gpt-oss-20b,ok,227
+gpt-oss-safeguard-20b,invalid_schema,81
+gpt-oss-safeguard-20b,ok,219
+llama-3.1-8b-instant,json_error,34
+llama-3.1-8b-instant,ok,266
+llama-3.3-70b-versatile,invalid_schema,40
+llama-3.3-70b-versatile,ok,260
+llama-4-scout-17b-16e,ok,300
+qwen3-32b,invalid_schema,4
+qwen3-32b,json_error,1
+qwen3-32b,ok,295
