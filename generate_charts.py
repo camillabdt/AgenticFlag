@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 
 
 # =========================================================
-# CONFIGURAÇÕES GERAIS
+# GENERAL SETTINGS
 # =========================================================
 
 mpl.rcParams["figure.dpi"] = 200
@@ -25,6 +25,10 @@ mpl.rcParams["legend.fontsize"] = 9.5
 mpl.rcParams["axes.spines.top"] = False
 mpl.rcParams["axes.spines.right"] = False
 
+
+# =========================================================
+# PATHS
+# =========================================================
 
 OUTPUT_DIR = Path("outputs/charts_high_quality")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -63,8 +67,27 @@ REDFLAG_LABELS = {
 
 
 # =========================================================
-# FUNÇÕES AUXILIARES
+# HELPERS
 # =========================================================
+
+def check_required_files():
+    required = [
+        METRICS_FILE,
+        STATUS_FILE,
+        INCONSISTENCY_FILE,
+        JACCARD_FILE,
+        REDFLAG_FILE,
+    ]
+
+    missing = [str(path) for path in required if not path.exists()]
+
+    if missing:
+        raise FileNotFoundError(
+            "The following required files were not found:\n"
+            + "\n".join(missing)
+            + "\n\nRun this script from the project root folder, where the outputs/ directory exists."
+        )
+
 
 def save_figure(fig, filename: str):
     fig.savefig(OUTPUT_DIR / f"{filename}.pdf", bbox_inches="tight")
@@ -77,13 +100,21 @@ def wrap_label(text, width=18):
     return "\n".join(textwrap.wrap(str(text), width=width))
 
 
-def setup_grid_x(ax):
-    ax.grid(axis="x", linestyle="--", linewidth=0.8, alpha=0.35)
-    ax.set_axisbelow(True)
+def finalize_axis(ax, xlabel=None, ylabel=None, xgrid=False, ygrid=False):
+    if xlabel:
+        ax.set_xlabel(xlabel)
+    if ylabel:
+        ax.set_ylabel(ylabel)
 
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
 
-def setup_grid_y(ax):
-    ax.grid(axis="y", linestyle="--", linewidth=0.8, alpha=0.35)
+    if xgrid:
+        ax.grid(axis="x", linestyle="--", linewidth=0.8, alpha=0.35)
+
+    if ygrid:
+        ax.grid(axis="y", linestyle="--", linewidth=0.8, alpha=0.35)
+
     ax.set_axisbelow(True)
 
 
@@ -93,13 +124,12 @@ def model_order_by_f1():
 
 
 # =========================================================
-# FIGURA 2 — DESEMPENHO GERAL COMO DOT PLOT
-# Melhor que barras agrupadas porque reduz poluição visual.
+# FIGURE 2 — CLASSIFICATION PERFORMANCE
 # =========================================================
 
 def plot_classification_dotplot():
     df = pd.read_csv(METRICS_FILE).copy()
-    df = df.sort_values("f1_injection", ascending=True)
+    df = df.sort_values("f1_injection", ascending=True).reset_index(drop=True)
     df["model_label"] = df["model_name"].map(LABELS)
 
     metric_cols = [
@@ -116,29 +146,34 @@ def plot_classification_dotplot():
     for col, label in metric_cols:
         ax.scatter(df[col], y, s=70, label=label, zorder=3)
 
-    for _, row in df.iterrows():
-        values = [row[col] for col, _ in metric_cols]
-        ax.plot([min(values), max(values)], [row.name, row.name], linewidth=1, alpha=0.25)
+    for i, row in enumerate(df.itertuples()):
+        values = [getattr(row, col) for col, _ in metric_cols]
+        ax.plot(
+            [min(values), max(values)],
+            [i, i],
+            linewidth=1.2,
+            alpha=0.25,
+            zorder=1,
+        )
 
     ax.set_yticks(y)
     ax.set_yticklabels(df["model_label"])
-    ax.set_xlabel("Score")
     ax.set_xlim(0.40, 1.03)
-    setup_grid_x(ax)
     ax.legend(frameon=False, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.10))
+
+    finalize_axis(ax, xlabel="Score", xgrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig2_classification_dotplot")
 
 
 # =========================================================
-# FIGURA 3 — FP/FN COMO DUMBBELL PLOT
-# Boa para mostrar trade-off entre falsos positivos e falsos negativos.
+# FIGURE 3 — FALSE POSITIVES AND FALSE NEGATIVES
 # =========================================================
 
 def plot_fp_fn_dumbbell():
     df = pd.read_csv(METRICS_FILE).copy()
-    df = df.sort_values("false_negatives", ascending=True)
+    df = df.sort_values("false_negatives", ascending=True).reset_index(drop=True)
     df["model_label"] = df["model_name"].map(LABELS)
 
     y = np.arange(len(df))
@@ -158,30 +193,41 @@ def plot_fp_fn_dumbbell():
     ax.scatter(df["false_negatives"], y, s=80, marker="s", label="False negatives", zorder=3)
 
     for i, row in enumerate(df.itertuples()):
-        ax.text(row.false_positives - 0.8, i, str(int(row.false_positives)),
-                ha="right", va="center", fontsize=9)
-        ax.text(row.false_negatives + 0.8, i, str(int(row.false_negatives)),
-                ha="left", va="center", fontsize=9)
+        ax.text(
+            row.false_positives - 0.8,
+            i,
+            str(int(row.false_positives)),
+            ha="right",
+            va="center",
+            fontsize=9,
+        )
+        ax.text(
+            row.false_negatives + 0.8,
+            i,
+            str(int(row.false_negatives)),
+            ha="left",
+            va="center",
+            fontsize=9,
+        )
 
     ax.set_yticks(y)
     ax.set_yticklabels(df["model_label"])
-    ax.set_xlabel("Number of cases")
     ax.set_xlim(-1, max(df["false_negatives"].max(), df["false_positives"].max()) + 6)
-    setup_grid_x(ax)
     ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, 1.08))
+
+    finalize_axis(ax, xlabel="Number of cases", xgrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig3_fp_fn_dumbbell")
 
 
 # =========================================================
-# FIGURA 4 — FALSOS NEGATIVOS COMO LOLLIPOP
-# Boa se quiser destacar o risco de segurança.
+# FIGURE 4 — FALSE NEGATIVES ONLY
 # =========================================================
 
 def plot_false_negatives_lollipop():
     df = pd.read_csv(METRICS_FILE).copy()
-    df = df.sort_values("false_negatives", ascending=True)
+    df = df.sort_values("false_negatives", ascending=True).reset_index(drop=True)
     df["model_label"] = df["model_name"].map(LABELS)
 
     y = np.arange(len(df))
@@ -196,17 +242,16 @@ def plot_false_negatives_lollipop():
 
     ax.set_yticks(y)
     ax.set_yticklabels(df["model_label"])
-    ax.set_xlabel("Number of false negatives")
     ax.set_xlim(0, df["false_negatives"].max() + 6)
-    setup_grid_x(ax)
+
+    finalize_axis(ax, xlabel="Number of false negatives", xgrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig4_false_negatives_lollipop")
 
 
 # =========================================================
-# FIGURA 5 — CONFIABILIDADE OPERACIONAL 100%
-# Melhor que barra empilhada absoluta porque mostra proporções.
+# FIGURE 5 — OPERATIONAL RELIABILITY, 100%
 # =========================================================
 
 def plot_operational_reliability_100pct():
@@ -228,6 +273,7 @@ def plot_operational_reliability_100pct():
     fig, ax = plt.subplots(figsize=(11.8, 6.2))
 
     bottom = np.zeros(len(pct))
+
     parts = [
         ("ok", "Valid"),
         ("invalid_schema", "Invalid schema"),
@@ -236,27 +282,34 @@ def plot_operational_reliability_100pct():
 
     for col, label in parts:
         values = pct[col].values
-        bars = ax.bar(x, values, bottom=bottom, label=label)
+        ax.bar(x, values, bottom=bottom, label=label)
+
         for i, v in enumerate(values):
             if v >= 4:
-                ax.text(x[i], bottom[i] + v / 2, f"{v:.1f}%",
-                        ha="center", va="center", fontsize=8.5)
+                ax.text(
+                    x[i],
+                    bottom[i] + v / 2,
+                    f"{v:.1f}%",
+                    ha="center",
+                    va="center",
+                    fontsize=8.5,
+                )
+
         bottom += values
 
-    ax.set_ylabel("Share of responses (%)")
     ax.set_ylim(0, 100)
     ax.set_xticks(x)
     ax.set_xticklabels([wrap_label(v, 15) for v in labels])
-    setup_grid_y(ax)
     ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.08))
+
+    finalize_axis(ax, ylabel="Share of responses (%)", ygrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig5_operational_reliability_100pct")
 
 
 # =========================================================
-# FIGURA 6 — CONFIABILIDADE OPERACIONAL ABSOLUTA
-# Mantém os N reais: OK, schema inválido, JSON error.
+# FIGURE 6 — OPERATIONAL RELIABILITY, COUNTS
 # =========================================================
 
 def plot_operational_reliability_counts():
@@ -276,6 +329,7 @@ def plot_operational_reliability_counts():
     fig, ax = plt.subplots(figsize=(11.8, 6.2))
 
     bottom = np.zeros(len(pivot))
+
     parts = [
         ("ok", "Valid"),
         ("invalid_schema", "Invalid schema"),
@@ -285,21 +339,32 @@ def plot_operational_reliability_counts():
     for col, label in parts:
         values = pivot[col].values
         ax.bar(x, values, bottom=bottom, label=label)
+
+        for i, v in enumerate(values):
+            if v > 0:
+                ax.text(
+                    x[i],
+                    bottom[i] + v / 2,
+                    f"{int(v)}",
+                    ha="center",
+                    va="center",
+                    fontsize=8.5,
+                )
+
         bottom += values
 
-    ax.set_ylabel("Number of responses")
     ax.set_xticks(x)
     ax.set_xticklabels([wrap_label(v, 15) for v in labels])
-    setup_grid_y(ax)
     ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.08))
+
+    finalize_axis(ax, ylabel="Number of responses", ygrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig6_operational_reliability_counts")
 
 
 # =========================================================
-# FIGURA 7 — INCONSISTÊNCIAS COMO LOLLIPOP
-# Mais elegante que barra horizontal simples.
+# FIGURE 7 — LOGICAL INCONSISTENCIES
 # =========================================================
 
 def plot_logical_inconsistencies_lollipop():
@@ -309,7 +374,7 @@ def plot_logical_inconsistencies_lollipop():
     full = pd.DataFrame({"model_name": order}).merge(df, on="model_name", how="left")
     full["logical_inconsistencies"] = full["logical_inconsistencies"].fillna(0)
     full["model_label"] = full["model_name"].map(LABELS)
-    full = full.sort_values("logical_inconsistencies", ascending=True)
+    full = full.sort_values("logical_inconsistencies", ascending=True).reset_index(drop=True)
 
     y = np.arange(len(full))
 
@@ -323,17 +388,16 @@ def plot_logical_inconsistencies_lollipop():
 
     ax.set_yticks(y)
     ax.set_yticklabels(full["model_label"])
-    ax.set_xlabel("Number of logical inconsistencies")
     ax.set_xlim(0, full["logical_inconsistencies"].max() + 4)
-    setup_grid_x(ax)
+
+    finalize_axis(ax, xlabel="Number of logical inconsistencies", xgrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig7_logical_inconsistencies_lollipop")
 
 
 # =========================================================
-# FIGURA 8 — HEATMAP DE JACCARD
-# Melhor opção para concordância entre modelos.
+# FIGURE 8 — JACCARD HEATMAP
 # =========================================================
 
 def plot_jaccard_heatmap():
@@ -375,13 +439,15 @@ def plot_jaccard_heatmap():
     cbar = fig.colorbar(im, ax=ax, fraction=0.045, pad=0.04)
     cbar.set_label("Mean Jaccard")
 
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
     fig.tight_layout()
     save_figure(fig, "fig8_jaccard_heatmap")
 
 
 # =========================================================
-# FIGURA 9 — RED FLAGS COMO PARETO
-# Mostra contagem e concentração das categorias.
+# FIGURE 9 — RED-FLAG DISTRIBUTION, PARETO
 # =========================================================
 
 def plot_redflag_pareto():
@@ -391,6 +457,7 @@ def plot_redflag_pareto():
         df.groupby("category", as_index=False)["count"]
         .sum()
         .sort_values("count", ascending=False)
+        .reset_index(drop=True)
     )
 
     grouped["label"] = grouped["category"].map(REDFLAG_LABELS)
@@ -401,10 +468,10 @@ def plot_redflag_pareto():
     fig, ax1 = plt.subplots(figsize=(12.5, 6.6))
 
     bars = ax1.bar(x, grouped["count"])
-    ax1.set_ylabel("Count")
     ax1.set_xticks(x)
     ax1.set_xticklabels([wrap_label(v, 14) for v in grouped["label"]], rotation=35, ha="right")
-    setup_grid_y(ax1)
+
+    finalize_axis(ax1, ylabel="Count", ygrid=True)
 
     for bar in bars:
         h = bar.get_height()
@@ -421,14 +488,14 @@ def plot_redflag_pareto():
     ax2.plot(x, grouped["cum_pct"], marker="o", linewidth=2)
     ax2.set_ylabel("Cumulative percentage (%)")
     ax2.set_ylim(0, 105)
+    ax2.spines["top"].set_visible(False)
 
     fig.tight_layout()
     save_figure(fig, "fig9_redflag_pareto")
 
 
 # =========================================================
-# FIGURA 10 — RED FLAGS HORIZONTAL
-# Boa opção se a Pareto ficar apertada no template.
+# FIGURE 10 — RED-FLAG DISTRIBUTION, HORIZONTAL
 # =========================================================
 
 def plot_redflag_horizontal():
@@ -438,6 +505,7 @@ def plot_redflag_horizontal():
         df.groupby("category", as_index=False)["count"]
         .sum()
         .sort_values("count", ascending=True)
+        .reset_index(drop=True)
     )
 
     grouped["label"] = grouped["category"].map(REDFLAG_LABELS)
@@ -450,17 +518,14 @@ def plot_redflag_horizontal():
         w = bar.get_width()
         ax.text(w + 2, bar.get_y() + bar.get_height() / 2, str(int(w)), va="center")
 
-    ax.set_xlabel("Count")
-    setup_grid_x(ax)
+    finalize_axis(ax, xlabel="Count", xgrid=True)
 
     fig.tight_layout()
     save_figure(fig, "fig10_redflag_horizontal")
 
 
 # =========================================================
-# FIGURA 11 — TRADE-OFF F1 × RESPOSTAS VÁLIDAS
-# Muito boa para mostrar o ponto central do artigo:
-# desempenho classificatório versus confiabilidade operacional.
+# FIGURE 11 — F1 VS VALID RESPONSE RATE
 # =========================================================
 
 def plot_f1_vs_valid_responses():
@@ -480,25 +545,28 @@ def plot_f1_vs_valid_responses():
             fontsize=8.8,
         )
 
-    ax.set_xlabel("Valid response rate")
-    ax.set_ylabel("F1-score")
     ax.set_xlim(0.70, 1.02)
     ax.set_ylim(0.60, 0.97)
-    setup_grid_x(ax)
-    ax.grid(axis="y", linestyle="--", linewidth=0.8, alpha=0.35)
+
+    finalize_axis(
+        ax,
+        xlabel="Valid response rate",
+        ylabel="F1-score",
+        xgrid=True,
+        ygrid=True,
+    )
 
     fig.tight_layout()
     save_figure(fig, "fig11_f1_vs_valid_response_rate")
 
 
 # =========================================================
-# FIGURA 12 — MATRIZ DE CONFUSÃO POR MODELO EM SMALL MULTIPLES
-# Alternativa visual para FP/FN + TP/TN.
+# FIGURE 12 — CONFUSION MATRICES
 # =========================================================
 
 def plot_confusion_small_multiples():
     df = pd.read_csv(METRICS_FILE).copy()
-    df = df.sort_values("f1_injection", ascending=False)
+    df = df.sort_values("f1_injection", ascending=False).reset_index(drop=True)
     df["model_label"] = df["model_name"].map(LABELS)
 
     n = len(df)
@@ -514,7 +582,7 @@ def plot_confusion_small_multiples():
             [row["false_negatives"], row["true_positives"]],
         ])
 
-        im = ax.imshow(matrix)
+        ax.imshow(matrix)
 
         ax.set_xticks([0, 1])
         ax.set_yticks([0, 1])
@@ -543,7 +611,13 @@ def plot_confusion_small_multiples():
     save_figure(fig, "fig12_confusion_small_multiples")
 
 
+# =========================================================
+# MAIN
+# =========================================================
+
 def main():
+    check_required_files()
+
     plot_classification_dotplot()
     plot_fp_fn_dumbbell()
     plot_false_negatives_lollipop()
@@ -556,7 +630,7 @@ def main():
     plot_f1_vs_valid_responses()
     plot_confusion_small_multiples()
 
-    print(f"Gráficos salvos em: {OUTPUT_DIR.resolve()}")
+    print(f"Charts saved in: {OUTPUT_DIR.resolve()}")
 
 
 if __name__ == "__main__":
